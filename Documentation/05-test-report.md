@@ -20,7 +20,7 @@
 | **Docker Compose Validation (`docker compose config --quiet`)** | **Passed** (exit code `0`) |
 | **Release Readiness Decision** | **GO for Phase 6 Staging Promotion (`dev` → `docker`)** |
 
----
+
 
 ## 2. Detailed Test Case Results
 
