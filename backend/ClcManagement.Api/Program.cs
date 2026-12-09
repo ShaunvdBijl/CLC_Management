@@ -7,15 +7,23 @@ using ClcManagement.Api.Infrastructure.Storage;
 using ClcManagement.Api.Middleware;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.EntityFrameworkCore;
 using Microsoft.Extensions.FileProviders;
 using Microsoft.Identity.Web;
+using Npgsql;
 
 var builder = WebApplication.CreateBuilder(args);
 
-var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
-    ?? throw new InvalidOperationException("ConnectionStrings:DefaultConnection is not configured.");
+// Support Railway / Render dynamic PORT environment variable
+var dynamicPort = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(dynamicPort))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{dynamicPort}");
+}
 
+// Database: supports both Npgsql ConnectionStrings:DefaultConnection and Railway/Render DATABASE_URL URIs
+var connectionString = ResolveConnectionString(builder.Configuration);
 builder.Services.AddDbContext<AppDbContext>(options =>
     options.UseNpgsql(connectionString));
 
@@ -65,6 +73,13 @@ builder.Services.AddControllers()
 builder.Services.AddSignalR();
 builder.Services.AddOpenApi();
 
+builder.Services.Configure<ForwardedHeadersOptions>(options =>
+{
+    options.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
+    options.KnownIPNetworks.Clear();
+    options.KnownProxies.Clear();
+});
+
 var allowedOriginsRaw = builder.Configuration["Cors:AllowedOrigins"]
     ?? builder.Configuration["CORS_ALLOWED_ORIGINS"]
     ?? "http://localhost:5173";
@@ -90,6 +105,7 @@ using (var scope = app.Services.CreateScope())
     await DbSeeder.SeedAsync(db);
 }
 
+app.UseForwardedHeaders();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 
 if (app.Environment.IsDevelopment())
@@ -122,5 +138,31 @@ app.MapControllers();
 app.MapHub<NotificationHub>("/hubs/notifications");
 
 app.Run();
+
+static string ResolveConnectionString(IConfiguration config)
+{
+    var raw = config["DATABASE_URL"]
+        ?? config.GetConnectionString("DefaultConnection")
+        ?? throw new InvalidOperationException("DATABASE_URL or ConnectionStrings:DefaultConnection must be configured.");
+
+    if (!raw.StartsWith("postgres://", StringComparison.OrdinalIgnoreCase) &&
+        !raw.StartsWith("postgresql://", StringComparison.OrdinalIgnoreCase))
+    {
+        return raw;
+    }
+
+    var uri = new Uri(raw);
+    var userInfo = uri.UserInfo.Split(':', 2);
+    var csb = new NpgsqlConnectionStringBuilder
+    {
+        Host = uri.Host,
+        Port = uri.Port > 0 ? uri.Port : 5432,
+        Database = uri.AbsolutePath.TrimStart('/'),
+        Username = Uri.UnescapeDataString(userInfo[0]),
+        Password = userInfo.Length > 1 ? Uri.UnescapeDataString(userInfo[1]) : string.Empty,
+        SslMode = SslMode.Prefer
+    };
+    return csb.ConnectionString;
+}
 
 public partial class Program { }

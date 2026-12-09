@@ -4,6 +4,7 @@ import { useQuery } from '@tanstack/react-query';
 import { ArrowLeft, LogIn, Shield, UserPlus } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { useAuth } from '../lib/authContext';
+import { isEntraMode } from '../lib/msal';
 import type { Campus } from '../types/api';
 
 const BC_ICON = 'https://www.belgiumcampus.ac.za/wp-content/uploads/2021/01/BC-Icon.png';
@@ -13,7 +14,8 @@ export function AuthPage() {
   const [searchParams, setSearchParams] = useSearchParams();
   const mode = searchParams.get('mode') === 'signup' ? 'signup' : 'login';
   const navigate = useNavigate();
-  const { loginWithEmail, signUp } = useAuth();
+  const { loginWithEmail, loginWithMicrosoft, signUp } = useAuth();
+  const entraMode = isEntraMode();
 
   const [email, setEmail] = useState('');
   const [fullName, setFullName] = useState('');
@@ -205,19 +207,41 @@ export function AuthPage() {
                 </div>
               )}
 
-              <button
-                type="submit"
-                disabled={submitting}
-                className="w-full py-3 rounded-xl bg-[#DB3335] hover:bg-[#B52325] text-white text-sm font-bold transition-all shadow-lg shadow-[#DB3335]/20 disabled:opacity-50"
-              >
-                {submitting
-                  ? 'Authenticating...'
-                  : mode === 'login'
-                    ? 'Sign In to CLC Portal'
-                    : 'Create Account'}
-              </button>
+              {entraMode ? (
+                <button
+                  type="button"
+                  disabled={submitting}
+                  onClick={async () => {
+                    setError('');
+                    setSubmitting(true);
+                    try {
+                      await loginWithMicrosoft();
+                      navigate('/dashboard');
+                    } catch (err) {
+                      setError((err as Error).message);
+                    } finally {
+                      setSubmitting(false);
+                    }
+                  }}
+                  className="w-full py-3 rounded-xl bg-[#0170B9] hover:bg-[#015b96] text-white text-sm font-bold transition-all shadow-lg disabled:opacity-50"
+                >
+                  {submitting ? 'Connecting to Microsoft...' : 'Sign in with Microsoft (Belgium Campus)'}
+                </button>
+              ) : (
+                <button
+                  type="submit"
+                  disabled={submitting}
+                  className="w-full py-3 rounded-xl bg-[#DB3335] hover:bg-[#B52325] text-white text-sm font-bold transition-all shadow-lg shadow-[#DB3335]/20 disabled:opacity-50"
+                >
+                  {submitting
+                    ? 'Authenticating...'
+                    : mode === 'login'
+                      ? 'Sign In to CLC Portal'
+                      : 'Create Account'}
+                </button>
+              )}
 
-              {mode === 'login' && (import.meta.env.VITE_AUTH_MODE || 'DevMock') === 'DevMock' && (
+              {!entraMode && mode === 'login' && (
                 <div className="pt-4 border-t border-neutral-100">
                   <button
                     type="button"
