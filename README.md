@@ -48,6 +48,25 @@ Open `http://localhost:5173`.
 
 ---
 
+## Cloud Deployment (Railway or Render — Option 2)
+
+This repository is ready to deploy directly to **Railway** or **Render** from GitHub (`docker` branch for Staging, `main` branch for Production):
+
+### Render (Blueprint)
+1. Click **New -> Blueprint** in Render and connect this GitHub repo — Render automatically reads [render.yaml](./render.yaml).
+2. Fill in the prompted environment variables:
+   - **Backend (`clc-management-api`):** `AZURE_AD_TENANT_ID`, `AZURE_AD_CLIENT_ID`, `AZURE_AD_AUDIENCE`, `CORS_ALLOWED_ORIGINS` (your frontend HTTPS URL). `DATABASE_URL` and `PORT` are injected automatically, and `/app/uploads/posters` is mounted on a persistent disk.
+   - **Frontend (`clc-management-frontend`):** `API_UPSTREAM` (`https://<your-api>.onrender.com`), `VITE_ENTRA_CLIENT_ID`, `VITE_ENTRA_TENANT_ID`, `VITE_ENTRA_REDIRECT_URI`.
+
+### Railway
+1. Create a Railway project with 3 services:
+   - **PostgreSQL** (managed Railway Postgres plugin)
+   - **Backend API** (Root: `backend/ClcManagement.Api`, Dockerfile: `Dockerfile`, attach a Volume at `/app/uploads/posters`, reference `DATABASE_URL=${{Postgres.DATABASE_URL}}`)
+   - **Frontend SPA** (Root: `frontend`, Dockerfile: `Dockerfile`, set `API_UPSTREAM=http://${{api.RAILWAY_PRIVATE_DOMAIN}}:${{api.PORT}}` or `https://<your-api>.up.railway.app`)
+2. Set `ASPNETCORE_ENVIRONMENT=Production`, `AUTH_MODE=EntraId`, `VITE_AUTH_MODE=EntraId`, and your Microsoft Entra ID app registration variables (or temporarily use `ASPNETCORE_ENVIRONMENT=Development` + `AUTH_MODE=DevMock` + `VITE_AUTH_MODE=DevMock` on Staging before Entra ID is configured).
+
+---
+
 ## Git Branching & Workflow Rules
 
 This repository follows a strict 4-tier promotion flow enforced by GitHub Actions:

@@ -1,0 +1,57 @@
+databases:
+  - name: clc-management-db
+    databaseName: clc_management
+    user: clc_admin
+    plan: basic-256mb
+
+services:
+  - type: web
+    name: clc-management-api
+    runtime: docker
+    dockerfilePath: ./backend/ClcManagement.Api/Dockerfile
+    dockerContext: ./backend/ClcManagement.Api
+    healthCheckPath: /health
+    disk:
+      name: poster-uploads
+      mountPath: /app/uploads/posters
+      sizeGB: 5
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: AUTH_MODE
+        value: EntraId
+      - key: DATABASE_URL
+        fromDatabase:
+          name: clc-management-db
+          property: connectionString
+      - key: STORAGE_PROVIDER
+        value: Local
+      - key: STORAGE_ROOT_PATH
+        value: /app/uploads/posters
+      - key: AZURE_AD_TENANT_ID
+        sync: false
+      - key: AZURE_AD_CLIENT_ID
+        sync: false
+      - key: AZURE_AD_AUDIENCE
+        sync: false
+      - key: TEAMS_WEBHOOK_SECRET
+        generateValue: true
+      - key: CORS_ALLOWED_ORIGINS
+        sync: false
+
+  - type: web
+    name: clc-management-frontend
+    runtime: docker
+    dockerfilePath: ./frontend/Dockerfile
+    dockerContext: ./frontend
+    envVars:
+      - key: API_UPSTREAM
+        sync: false # Set to https://<your-api-service>.onrender.com
+      - key: VITE_AUTH_MODE
+        value: EntraId
+      - key: VITE_ENTRA_CLIENT_ID
+        sync: false
+      - key: VITE_ENTRA_TENANT_ID
+        sync: false
+      - key: VITE_ENTRA_REDIRECT_URI
+        sync: false
