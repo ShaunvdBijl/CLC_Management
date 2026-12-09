@@ -1,3 +1,5 @@
+import { acquireEntraAccessToken, isEntraMode } from './msal';
+
 const API_BASE = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '');
 const SESSION_EMAIL_KEY = 'clc_session_email';
 
@@ -19,11 +21,17 @@ export function getApiBase(): string {
 
 export async function apiFetch<T>(path: string, options: RequestInit = {}): Promise<T> {
   const headers = new Headers(options.headers);
-  const authMode = import.meta.env.VITE_AUTH_MODE || 'DevMock';
-  const sessionEmail = getSessionEmail();
 
-  if (authMode === 'DevMock' && sessionEmail) {
-    headers.set('X-Dev-User-Email', sessionEmail);
+  if (isEntraMode()) {
+    const token = await acquireEntraAccessToken();
+    if (token) {
+      headers.set('Authorization', `Bearer ${token}`);
+    }
+  } else {
+    const sessionEmail = getSessionEmail();
+    if (sessionEmail) {
+      headers.set('X-Dev-User-Email', sessionEmail);
+    }
   }
 
   if (!(options.body instanceof FormData) && !headers.has('Content-Type')) {
